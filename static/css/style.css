@@ -178,6 +178,14 @@ a:hover {
     transform: translateY(1px);
 }
 
+.btn:focus-visible,
+.choice-btn:focus-visible,
+.btn-delete:focus-visible,
+.btn-remove-choice:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
 .btn-sm {
     padding: 8px 14px;
     font-size: 0.86rem;
@@ -388,7 +396,7 @@ a:hover {
     font-weight: 700;
     line-height: 1.4;
     letter-spacing: -0.015em;
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .poll-choices,
@@ -439,7 +447,7 @@ a:hover {
 
 .choice-label {
     flex: 1;
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .choice-btn:hover:not(:disabled) {
@@ -527,7 +535,7 @@ a:hover {
 }
 
 .result-label {
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .voted-tag {
@@ -696,6 +704,14 @@ a:hover {
     font-size: 0.82rem;
 }
 
+.field-help ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
 .field-error {
     color: var(--accent-coral);
     font-size: 0.84rem;
@@ -810,6 +826,12 @@ a:hover {
     border-radius: var(--radius);
     padding: 24px;
     box-shadow: var(--shadow-lg);
+    transform: scale(0.96);
+    transition: transform 0.18s ease;
+}
+
+.modal-backdrop.is-open .modal-card {
+    transform: scale(1);
 }
 
 .modal-title {
@@ -934,5 +956,24 @@ a:hover {
         left: 16px;
         right: 16px;
         bottom: 16px;
+    }
+}
+
+@media (max-width: 420px) {
+    .container {
+        padding: 0 14px;
+    }
+
+    .brand-text {
+        font-size: 1.08rem;
+    }
+
+    .nav-actions {
+        gap: 6px;
+    }
+
+    .btn-sm {
+        padding: 7px 10px;
+        font-size: 0.82rem;
     }
 }
