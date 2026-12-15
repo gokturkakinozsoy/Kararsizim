@@ -155,3 +155,140 @@ class AuthenticationTests(TestCase):
             response,
             f"{reverse('polls:login')}?next={reverse('polls:create')}",
         )
+
+
+class PollWorkflowTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="mert",
+            email="mert@example.com",
+            password="GucluParola123!",
+        )
+        self.other_user = User.objects.create_user(
+            username="selin",
+            email="selin@example.com",
+            password="GucluParola123!",
+        )
+
+    def test_create_poll_and_list_newest_first_hiding_email(self):
+        self.client.force_login(self.owner)
+        first = Poll.objects.create(author=self.owner, question="Eski soru?")
+        Choice.objects.create(poll=first, text="A")
+        Choice.objects.create(poll=first, text="B")
+
+        response = self.client.post(
+            reverse("polls:create"),
+            {
+                "question": "Akşam ne yesem?",
+                "choices": ["Pizza", "Sushi", "Burger"],
+            },
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Poll.objects.count(), 2)
+        newest_poll = Poll.objects.first()
+        self.assertEqual(newest_poll.question, "Akşam ne yesem?")
+        self.assertEqual(newest_poll.choices.count(), 3)
+
+        content = response.content.decode("utf-8")
+        self.assertLess(content.index("Akşam ne yesem?"), content.index("Eski soru?"))
+        self.assertIn("@mert", content)
+        self.assertNotIn("mert@example.com", content)
+
+    def test_create_poll_enforces_min_2_and_max_5_choices(self):
+        self.client.force_login(self.owner)
+
+        resp_too_few = self.client.post(
+            reverse("polls:create"),
+            {"question": "Tek seçenek?", "choices": ["Sadece 1", "   "]},
+        )
+        self.assertEqual(resp_too_few.status_code, 200)
+        self.assertContains(resp_too_few, "En az 2 seçenek girmelisin.")
+        self.assertEqual(Poll.objects.count(), 0)
+
+        resp_too_many = self.client.post(
+            reverse("polls:create"),
+            {
+                "question": "Çok seçenek?",
+                "choices": ["1", "2", "3", "4", "5", "6"],
+            },
+        )
+        self.assertEqual(resp_too_many.status_code, 200)
+        self.assertContains(resp_too_many, "En fazla 5 seçenek ekleyebilirsin.")
+        self.assertEqual(Poll.objects.count(), 0)
+
+    def test_guest_voting_and_duplicate_prevention(self):
+        poll = Poll.objects.create(author=self.owner, question="Kahve mi çay mı?")
+        c1 = Choice.objects.create(poll=poll, text="Kahve")
+        c2 = Choice.objects.create(poll=poll, text="Çay")
+
+        resp1 = self.client.post(reverse("polls:vote", args=[c1.id]), follow=True)
+        self.assertEqual(resp1.status_code, 200)
+        c1.refresh_from_db()
+        c2.refresh_from_db()
+        self.assertEqual(c1.votes, 1)
+        self.assertEqual(c2.votes, 0)
+        self.assertContains(resp1, "%100")
+        self.assertContains(resp1, "1 oy")
+
+        # Second vote by same guest session on different choice is blocked
+        resp2 = self.client.post(reverse("polls:vote", args=[c2.id]), follow=True)
+        self.assertEqual(resp2.status_code, 200)
+        c1.refresh_from_db()
+        c2.refresh_from_db()
+        self.assertEqual(c1.votes, 1)
+        self.assertEqual(c2.votes, 0)
+        self.assertContains(resp2, "Bu ankete daha önce oy verdin.")
+
+    def test_authenticated_user_voting_and_json_response(self):
+        poll = Poll.objects.create(author=self.owner, question="Tatil nereye?")
+        c1 = Choice.objects.create(poll=poll, text="Kaş", votes=1)
+        c2 = Choice.objects.create(poll=poll, text="Bodrum", votes=0)
+
+        self.client.force_login(self.other_user)
+        resp1 = self.client.post(
+            reverse("polls:vote", args=[c2.id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp1.status_code, 200)
+        data = resp1.json()
+        self.assertFalse(data["already_voted"])
+        self.assertEqual(data["total_votes"], 2)
+        self.assertEqual(data["voted_choice_id"], c2.id)
+        percentages = {item["id"]: item["percentage"] for item in data["choices"]}
+        self.assertEqual(percentages[c1.id], 50)
+        self.assertEqual(percentages[c2.id], 50)
+
+        # Duplicate AJAX vote returns 409 and does not increment votes
+        resp2 = self.client.post(
+            reverse("polls:vote", args=[c1.id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp2.status_code, 409)
+        self.assertTrue(resp2.json()["already_voted"])
+        c1.refresh_from_db()
+        self.assertEqual(c1.votes, 1)
+
+    def test_only_poll_owner_can_delete_poll(self):
+        poll = Poll.objects.create(author=self.owner, question="Silinecek anket?")
+        Choice.objects.create(poll=poll, text="Evet")
+        Choice.objects.create(poll=poll, text="Hayır")
+
+        delete_url = reverse("polls:delete", args=[poll.id])
+
+        # Guest redirected to login
+        guest_resp = self.client.post(delete_url)
+        self.assertEqual(guest_resp.status_code, 302)
+        self.assertTrue(Poll.objects.filter(pk=poll.id).exists())
+
+        # Non-owner gets 403
+        self.client.force_login(self.other_user)
+        other_resp = self.client.post(delete_url)
+        self.assertEqual(other_resp.status_code, 403)
+        self.assertTrue(Poll.objects.filter(pk=poll.id).exists())
+
+        # Owner deletes successfully
+        self.client.force_login(self.owner)
+        owner_resp = self.client.post(delete_url, follow=True)
+        self.assertEqual(owner_resp.status_code, 200)
+        self.assertFalse(Poll.objects.filter(pk=poll.id).exists())

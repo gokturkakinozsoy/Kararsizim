@@ -3,6 +3,7 @@ Django settings for kararsizim project.
 """
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -69,10 +70,12 @@ TEMPLATES = [
 WSGI_APPLICATION = "kararsizim.wsgi.application"
 
 # Database
-# Uses Supabase PostgreSQL via DATABASE_URL if set; falls back to local SQLite otherwise.
+# Uses in-memory SQLite during automated tests; otherwise uses Supabase PostgreSQL
+# via DATABASE_URL if set, falling back to local SQLite.
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+RUNNING_TESTS = "test" in sys.argv
 
-if DATABASE_URL:
+if DATABASE_URL and not RUNNING_TESTS:
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL,

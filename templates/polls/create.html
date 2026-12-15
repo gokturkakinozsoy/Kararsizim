@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Yeni Anket Oluştur — Kararsızım{% endblock %}
+
+{% block content %}
+<section class="create-wrapper">
+    <div class="card">
+        <h1 class="auth-title">Yeni Anket Oluştur</h1>
+        <p class="auth-subtitle">
+            Kararsız kaldığın soruyu yaz ve en az 2, en fazla 5 seçenek ekle.
+        </p>
+
+        <form method="post" class="auth-form" id="create-poll-form" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-error">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="form-group">
+                <label for="{{ form.question.id_for_label }}">{{ form.question.label }}</label>
+                {{ form.question }}
+                {% if form.question.errors %}
+                    <div class="field-error">
+                        {% for error in form.question.errors %}{{ error }}{% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <div class="choices-label-row">
+                    <label>Seçenekler</label>
+                    <span class="field-help" id="choice-counter">{{ choice_inputs|length }} / 5</span>
+                </div>
+
+                <div id="choices-container" class="choices-input-list" data-min="2" data-max="5">
+                    {% for value in choice_inputs %}
+                        <div class="choice-input-row">
+                            <input
+                                type="text"
+                                name="choices"
+                                value="{{ value }}"
+                                maxlength="100"
+                                placeholder="{{ forloop.counter }}. seçenek"
+                                required
+                            >
+                            <button
+                                type="button"
+                                class="btn-remove-choice"
+                                aria-label="Seçeneği kaldır"
+                                title="Seçeneği kaldır"
+                            >&times;</button>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <button type="button" id="add-choice-btn" class="btn btn-ghost btn-add-choice">
+                    + Seçenek Ekle
+                </button>
+            </div>
+
+            <div class="form-actions">
+                <a href="{% url 'polls:index' %}" class="btn btn-ghost">Vazgeç</a>
+                <button type="submit" class="btn btn-primary">Anketi Yayınla</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'js/create_poll.js' %}" defer></script>
+{% endblock %}

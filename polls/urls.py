@@ -10,4 +10,6 @@ urlpatterns = [
     path("login/", views.CustomLoginView.as_view(), name="login"),
     path("logout/", views.CustomLogoutView.as_view(), name="logout"),
     path("create/", views.create_poll_view, name="create"),
+    path("vote/<int:choice_id>/", views.vote_view, name="vote"),
+    path("poll/<int:poll_id>/delete/", views.delete_poll_view, name="delete"),
 ]

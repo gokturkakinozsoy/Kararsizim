@@ -3,18 +3,99 @@
 {% block title %}Kararsızım — Topluluk Oylaması{% endblock %}
 
 {% block content %}
-<section class="hero-card">
-    <h1>Kararsız mı kaldın? Topluluğa sor!</h1>
-    <p class="muted">
-        Seçeneklerini paylaş, anında oy topla ve kararını kolaylaştır.
-    </p>
-    <div class="hero-actions">
-        {% if user.is_authenticated %}
-            <a href="{% url 'polls:create' %}" class="btn btn-primary">Yeni Anket Oluştur</a>
-        {% else %}
-            <a href="{% url 'polls:register' %}" class="btn btn-primary">Hemen Kayıt Ol</a>
-            <a href="{% url 'polls:login' %}" class="btn btn-ghost">Giriş Yap</a>
-        {% endif %}
+<section class="feed-header">
+    <div>
+        <h1 class="feed-title">Topluluk Anketleri</h1>
+        <p class="muted feed-subtitle">
+            Kararsız kalanlara bir tıkla yardımcı ol ya da kendi anketini paylaş.
+        </p>
     </div>
+    {% if user.is_authenticated %}
+        <a href="{% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
+    {% else %}
+        <a href="{% url 'polls:login' %}?next={% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
+    {% endif %}
 </section>
+
+{% if poll_items %}
+    <div class="poll-list">
+        {% for item in poll_items %}
+            <article class="card poll-card" data-poll-id="{{ item.poll.id }}">
+                <header class="poll-meta">
+                    <div class="poll-author">
+                        <span class="author-badge">@{{ item.poll.author.username }}</span>
+                        <span class="meta-dot">•</span>
+                        <time class="poll-time" datetime="{{ item.poll.created_at|date:'c' }}">
+                            {{ item.poll.created_at|timesince }} önce
+                        </time>
+                    </div>
+
+                    {% if item.can_delete %}
+                        <form
+                            method="post"
+                            action="{% url 'polls:delete' item.poll.id %}"
+                            class="inline-form"
+                            onsubmit="return confirm('Bu anketi silmek istediğine emin misin?');"
+                        >
+                            {% csrf_token %}
+                            <button type="submit" class="btn-delete" title="Anketi sil">Sil</button>
+                        </form>
+                    {% endif %}
+                </header>
+
+                <h2 class="poll-question">{{ item.poll.question }}</h2>
+
+                {% if item.has_voted %}
+                    <div class="poll-results">
+                        {% for choice in item.choices %}
+                            <div class="result-row {% if choice.is_selected %}is-selected{% endif %}">
+                                <div class="result-bar-track">
+                                    <div class="result-bar-fill" style="width: {{ choice.percentage }}%;"></div>
+                                    <div class="result-bar-content">
+                                        <span class="result-text">
+                                            {{ choice.text }}
+                                            {% if choice.is_selected %}
+                                                <span class="voted-tag">Senin oyun</span>
+                                            {% endif %}
+                                        </span>
+                                        <span class="result-percent">%{{ choice.percentage }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <footer class="poll-footer">
+                        <span class="total-votes">{{ item.total_votes }} oy</span>
+                        <span class="voted-status">Oy kullandın</span>
+                    </footer>
+                {% else %}
+                    <div class="poll-choices">
+                        {% for choice in item.choices %}
+                            <form method="post" action="{% url 'polls:vote' choice.id %}" class="choice-form">
+                                {% csrf_token %}
+                                <button type="submit" class="choice-btn">
+                                    <span>{{ choice.text }}</span>
+                                </button>
+                            </form>
+                        {% endfor %}
+                    </div>
+                    <footer class="poll-footer">
+                        <span class="total-votes">{{ item.total_votes }} oy</span>
+                        <span class="muted">Sonuçları görmek için oy ver</span>
+                    </footer>
+                {% endif %}
+            </article>
+        {% endfor %}
+    </div>
+{% else %}
+    <section class="card empty-state">
+        <h2>Henüz hiç anket yok</h2>
+        <p class="muted">İlk anketi oluşturarak topluluğun fikrini al!</p>
+        {% if user.is_authenticated %}
+            <a href="{% url 'polls:create' %}" class="btn btn-primary">İlk Anketi Oluştur</a>
+        {% else %}
+            <a href="{% url 'polls:register' %}" class="btn btn-primary">Kayıt Ol ve Başla</a>
+        {% endif %}
+    </section>
+{% endif %}
 {% endblock %}
