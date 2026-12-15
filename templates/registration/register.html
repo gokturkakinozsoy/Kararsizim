@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Kayıt Ol — Kararsızım{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+    <div class="card auth-card">
+        <h1 class="auth-title">Hesap Oluştur</h1>
+        <p class="auth-subtitle">
+            Kendi anketlerini paylaşmak için birkaç saniyede katıl.
+        </p>
+
+        <form method="post" class="auth-form" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-error">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% for field in form %}
+                <div class="form-group">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}
+                        <small class="field-help">{{ field.help_text }}</small>
+                    {% endif %}
+                    {% if field.errors %}
+                        <div class="field-error">
+                            {% for error in field.errors %}
+                                <div>{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <button type="submit" class="btn btn-primary btn-block">Kayıt Ol</button>
+        </form>
+
+        <p class="auth-footer">
+            Zaten hesabın var mı?
+            <a href="{% url 'polls:login' %}">Giriş Yap</a>
+        </p>
+    </div>
+</section>
+{% endblock %}
