@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Sayfa Bulunamadı (404) — Kararsızım{% endblock %}
+
+{% block content %}
+<section class="card empty-state">
+    <div class="empty-icon" aria-hidden="true">404</div>
+    <h1>Aradığın sayfa bulunamadı</h1>
+    <p class="muted">
+        Bu bağlantı kaldırılmış veya yanlış yazılmış olabilir. Ana sayfaya dönüp anketlere göz atabilirsin.
+    </p>
+    <a href="{% url 'polls:index' %}" class="btn btn-primary">Ana Sayfaya Dön</a>
+</section>
+{% endblock %}
