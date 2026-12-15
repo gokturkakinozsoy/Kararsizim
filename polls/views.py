@@ -33,6 +33,7 @@ def _get_voted_map(request) -> dict[int, int | None]:
 def _serialize_poll_results(poll: Poll, voted_choice_id: int | None) -> dict:
     choices = list(poll.choices.all())
     total_votes = sum(c.votes for c in choices)
+    max_votes = max((c.votes for c in choices), default=0)
     serialized_choices = []
     for c in choices:
         percentage = round((c.votes / total_votes) * 100) if total_votes > 0 else 0
@@ -43,6 +44,7 @@ def _serialize_poll_results(poll: Poll, voted_choice_id: int | None) -> dict:
                 "votes": c.votes,
                 "percentage": percentage,
                 "is_selected": c.id == voted_choice_id,
+                "is_leader": max_votes > 0 and c.votes == max_votes,
             }
         )
     return {

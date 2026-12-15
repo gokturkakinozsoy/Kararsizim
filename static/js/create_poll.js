@@ -2,6 +2,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const container = document.getElementById("choices-container");
     const addBtn = document.getElementById("add-choice-btn");
     const counter = document.getElementById("choice-counter");
+    const questionInput = document.getElementById("id_question");
+    const questionCounter = document.getElementById("question-counter");
+
+    if (questionInput && questionCounter) {
+        const maxLen = Number(questionInput.getAttribute("maxlength") || 255);
+        const updateQuestionCount = () => {
+            questionCounter.textContent = `${questionInput.value.length} / ${maxLen}`;
+        };
+        questionInput.addEventListener("input", updateQuestionCount);
+        updateQuestionCount();
+    }
 
     if (!container || !addBtn) {
         return;
@@ -15,6 +26,10 @@ document.addEventListener("DOMContentLoaded", () => {
         rows.forEach((row, index) => {
             const input = row.querySelector('input[name="choices"]');
             const removeBtn = row.querySelector(".btn-remove-choice");
+            const badge = row.querySelector(".choice-index");
+            if (badge) {
+                badge.textContent = `${index + 1}`;
+            }
             if (input) {
                 input.placeholder = `${index + 1}. seçenek`;
             }
@@ -24,7 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         if (counter) {
-            counter.textContent = `${rows.length} / ${maxChoices}`;
+            counter.textContent = `${rows.length} / ${maxChoices} seçenek`;
         }
         addBtn.disabled = rows.length >= maxChoices;
         addBtn.hidden = rows.length >= maxChoices;
@@ -33,6 +48,9 @@ document.addEventListener("DOMContentLoaded", () => {
     function createChoiceRow() {
         const row = document.createElement("div");
         row.className = "choice-input-row";
+
+        const badge = document.createElement("span");
+        badge.className = "choice-index";
 
         const input = document.createElement("input");
         input.type = "text";
@@ -47,6 +65,7 @@ document.addEventListener("DOMContentLoaded", () => {
         removeBtn.title = "Seçeneği kaldır";
         removeBtn.innerHTML = "&times;";
 
+        row.appendChild(badge);
         row.appendChild(input);
         row.appendChild(removeBtn);
         return { row, input };

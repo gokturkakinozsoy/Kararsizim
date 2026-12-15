@@ -3,18 +3,22 @@
 {% block title %}Kararsızım — Topluluk Oylaması{% endblock %}
 
 {% block content %}
-<section class="feed-header">
-    <div>
-        <h1 class="feed-title">Topluluk Anketleri</h1>
+<section class="feed-hero">
+    <div class="feed-hero-copy">
+        <span class="hero-chip">Topluluk Oylaması</span>
+        <h1 class="feed-title">Kararsız mı kaldın? Bir tıkla sor!</h1>
         <p class="muted feed-subtitle">
-            Kararsız kalanlara bir tıkla yardımcı ol ya da kendi anketini paylaş.
+            Anketleri tek tıkla oyla, sonuçları anında gör veya kendi ikilemini paylaş.
         </p>
     </div>
-    {% if user.is_authenticated %}
-        <a href="{% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
-    {% else %}
-        <a href="{% url 'polls:login' %}?next={% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
-    {% endif %}
+    <div class="feed-hero-cta">
+        {% if user.is_authenticated %}
+            <a href="{% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
+        {% else %}
+            <a href="{% url 'polls:login' %}?next={% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
+        {% endif %}
+        <span class="poll-count-badge">{{ poll_items|length }} anket</span>
+    </div>
 </section>
 
 {% if poll_items %}
@@ -23,19 +27,22 @@
             <article class="card poll-card" data-poll-id="{{ item.poll.id }}">
                 <header class="poll-meta">
                     <div class="poll-author">
-                        <span class="author-badge">@{{ item.poll.author.username }}</span>
-                        <span class="meta-dot">•</span>
-                        <time class="poll-time" datetime="{{ item.poll.created_at|date:'c' }}">
-                            {{ item.poll.created_at|timesince }} önce
-                        </time>
+                        <span class="avatar-circle" aria-hidden="true">
+                            {{ item.poll.author.username|slice:":1"|upper }}
+                        </span>
+                        <div class="author-meta">
+                            <span class="author-badge">@{{ item.poll.author.username }}</span>
+                            <time class="poll-time" datetime="{{ item.poll.created_at|date:'c' }}">
+                                {{ item.poll.created_at|timesince }} önce
+                            </time>
+                        </div>
                     </div>
 
                     {% if item.can_delete %}
                         <form
                             method="post"
                             action="{% url 'polls:delete' item.poll.id %}"
-                            class="inline-form"
-                            onsubmit="return confirm('Bu anketi silmek istediğine emin misin?');"
+                            class="inline-form delete-poll-form"
                         >
                             {% csrf_token %}
                             <button type="submit" class="btn-delete" title="Anketi sil">Sil</button>
@@ -45,52 +52,64 @@
 
                 <h2 class="poll-question">{{ item.poll.question }}</h2>
 
-                {% if item.has_voted %}
-                    <div class="poll-results">
-                        {% for choice in item.choices %}
-                            <div class="result-row {% if choice.is_selected %}is-selected{% endif %}">
-                                <div class="result-bar-track">
-                                    <div class="result-bar-fill" style="width: {{ choice.percentage }}%;"></div>
-                                    <div class="result-bar-content">
-                                        <span class="result-text">
-                                            {{ choice.text }}
-                                            {% if choice.is_selected %}
-                                                <span class="voted-tag">Senin oyun</span>
-                                            {% endif %}
-                                        </span>
-                                        <span class="result-percent">%{{ choice.percentage }}</span>
+                <div class="poll-body">
+                    {% if item.has_voted %}
+                        <div class="poll-results">
+                            {% for choice in item.choices %}
+                                <div class="result-row {% if choice.is_selected %}is-selected{% endif %} {% if choice.is_leader %}is-leader{% endif %}">
+                                    <div class="result-bar-track">
+                                        <div
+                                            class="result-bar-fill"
+                                            style="width: {{ choice.percentage }}%;"
+                                            data-target-width="{{ choice.percentage }}%"
+                                        ></div>
+                                        <div class="result-bar-content">
+                                            <span class="result-text">
+                                                <span class="result-label">{{ choice.text }}</span>
+                                                {% if choice.is_selected %}
+                                                    <span class="voted-tag">Senin oyun</span>
+                                                {% endif %}
+                                            </span>
+                                            <span class="result-stats">
+                                                <span class="result-count">{{ choice.votes }} oy</span>
+                                                <span class="result-percent">%{{ choice.percentage }}</span>
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        {% endfor %}
-                    </div>
-                    <footer class="poll-footer">
-                        <span class="total-votes">{{ item.total_votes }} oy</span>
-                        <span class="voted-status">Oy kullandın</span>
-                    </footer>
-                {% else %}
-                    <div class="poll-choices">
-                        {% for choice in item.choices %}
-                            <form method="post" action="{% url 'polls:vote' choice.id %}" class="choice-form">
-                                {% csrf_token %}
-                                <button type="submit" class="choice-btn">
-                                    <span>{{ choice.text }}</span>
-                                </button>
-                            </form>
-                        {% endfor %}
-                    </div>
-                    <footer class="poll-footer">
-                        <span class="total-votes">{{ item.total_votes }} oy</span>
-                        <span class="muted">Sonuçları görmek için oy ver</span>
-                    </footer>
-                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="poll-choices">
+                            {% for choice in item.choices %}
+                                <form method="post" action="{% url 'polls:vote' choice.id %}" class="choice-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="choice-btn">
+                                        <span class="choice-radio" aria-hidden="true"></span>
+                                        <span class="choice-label">{{ choice.text }}</span>
+                                    </button>
+                                </form>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <footer class="poll-footer">
+                    <span class="total-votes">{{ item.total_votes }} oy</span>
+                    {% if item.has_voted %}
+                        <span class="poll-status voted-status">Oy kullandın</span>
+                    {% else %}
+                        <span class="poll-status muted">Sonuçları görmek için oy ver</span>
+                    {% endif %}
+                </footer>
             </article>
         {% endfor %}
     </div>
 {% else %}
     <section class="card empty-state">
+        <div class="empty-icon" aria-hidden="true">?</div>
         <h2>Henüz hiç anket yok</h2>
-        <p class="muted">İlk anketi oluşturarak topluluğun fikrini al!</p>
+        <p class="muted">İlk anketi oluşturarak topluluğun fikrini almaya başla!</p>
         {% if user.is_authenticated %}
             <a href="{% url 'polls:create' %}" class="btn btn-primary">İlk Anketi Oluştur</a>
         {% else %}
@@ -98,4 +117,16 @@
         {% endif %}
     </section>
 {% endif %}
+
+<div id="delete-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" hidden>
+    <div class="modal-card">
+        <h3 id="delete-modal-title" class="modal-title">Anketi silmek istediğine emin misin?</h3>
+        <p id="delete-modal-question" class="modal-question muted"></p>
+        <p class="modal-desc muted">Bu işlem geri alınamaz ve anketteki tüm oylar silinir.</p>
+        <div class="modal-actions">
+            <button type="button" id="cancel-delete-btn" class="btn btn-ghost">Vazgeç</button>
+            <button type="button" id="confirm-delete-btn" class="btn btn-danger">Evet, Sil</button>
+        </div>
+    </div>
+</div>
 {% endblock %}

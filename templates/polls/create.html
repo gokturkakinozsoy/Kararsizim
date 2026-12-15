@@ -6,9 +6,10 @@
 {% block content %}
 <section class="create-wrapper">
     <div class="card">
-        <h1 class="auth-title">Yeni Anket Oluştur</h1>
+        <span class="hero-chip">Yeni Anket</span>
+        <h1 class="auth-title">Kararsız Kaldığın Konuyu Sor</h1>
         <p class="auth-subtitle">
-            Kararsız kaldığın soruyu yaz ve en az 2, en fazla 5 seçenek ekle.
+            Net bir soru yaz ve en az 2, en fazla 5 seçenek ekle.
         </p>
 
         <form method="post" class="auth-form" id="create-poll-form" novalidate>
@@ -23,7 +24,10 @@
             {% endif %}
 
             <div class="form-group">
-                <label for="{{ form.question.id_for_label }}">{{ form.question.label }}</label>
+                <div class="choices-label-row">
+                    <label for="{{ form.question.id_for_label }}">{{ form.question.label }}</label>
+                    <span class="field-help" id="question-counter">0 / 255</span>
+                </div>
                 {{ form.question }}
                 {% if form.question.errors %}
                     <div class="field-error">
@@ -35,12 +39,13 @@
             <div class="form-group">
                 <div class="choices-label-row">
                     <label>Seçenekler</label>
-                    <span class="field-help" id="choice-counter">{{ choice_inputs|length }} / 5</span>
+                    <span class="field-help" id="choice-counter">{{ choice_inputs|length }} / 5 seçenek</span>
                 </div>
 
                 <div id="choices-container" class="choices-input-list" data-min="2" data-max="5">
                     {% for value in choice_inputs %}
                         <div class="choice-input-row">
+                            <span class="choice-index">{{ forloop.counter }}</span>
                             <input
                                 type="text"
                                 name="choices"

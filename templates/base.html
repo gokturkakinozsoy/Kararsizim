@@ -14,21 +14,28 @@
     <header class="navbar">
         <div class="container navbar-inner">
             <a href="{% url 'polls:index' %}" class="brand">
-                <span class="brand-dot"></span>
-                Kararsızım
+                <span class="brand-mark" aria-hidden="true">?</span>
+                <span class="brand-text">Kararsızım</span>
             </a>
 
             <nav class="nav-actions" aria-label="Ana menü">
                 {% if user.is_authenticated %}
-                    <span class="nav-username">@{{ user.username }}</span>
-                    <a href="{% url 'polls:create' %}" class="btn btn-primary">Anket Oluştur</a>
+                    <span class="nav-user-pill">
+                        <span class="avatar-circle avatar-sm" aria-hidden="true">
+                            {{ user.username|slice:":1"|upper }}
+                        </span>
+                        <span class="nav-username">@{{ user.username }}</span>
+                    </span>
+                    <a href="{% url 'polls:create' %}" class="btn btn-primary btn-sm">
+                        + Anket Oluştur
+                    </a>
                     <form method="post" action="{% url 'polls:logout' %}" class="inline-form">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-ghost">Çıkış Yap</button>
+                        <button type="submit" class="btn btn-ghost btn-sm">Çıkış Yap</button>
                     </form>
                 {% else %}
-                    <a href="{% url 'polls:login' %}" class="btn btn-ghost">Giriş Yap</a>
-                    <a href="{% url 'polls:register' %}" class="btn btn-primary">Kayıt Ol</a>
+                    <a href="{% url 'polls:login' %}" class="btn btn-ghost btn-sm">Giriş Yap</a>
+                    <a href="{% url 'polls:register' %}" class="btn btn-primary btn-sm">Kayıt Ol</a>
                 {% endif %}
             </nav>
         </div>
@@ -48,6 +55,15 @@
         {% block content %}{% endblock %}
     </main>
 
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <span>Kararsızım — Toplulukla hızlıca karar ver.</span>
+        </div>
+    </footer>
+
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="{% static 'js/app.js' %}" defer></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
