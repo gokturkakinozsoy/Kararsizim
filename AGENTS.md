@@ -85,17 +85,14 @@ Tüm komutları proje kök dizininde `.venv` sanal ortamı üzerinden çalışt�
 * Kod değişikliklerinden sonra `manage.py check` ve `manage.py test` komutlarını çalıştırıp tüm testlerin geçtiğini doğrulayın.
 * Yeni model/şema değişikliklerinde migration dosyalarını mutlaka üretin ve kontrol edin.
 
-## 8. Güncel Durum ve Devir Notu (Faz 5 / Deployment Başlangıcı)
+## 8. Güncel Durum (MVP Canlıda)
 
-* **Tamamlanan Fazlar:** Faz 1 (Proje iskeleti, Supabase bağlantısı, modeller), Faz 2 (Kullanıcı adı veya e-posta ile giriş, kayıt, çıkış, gizlilik kuralı, navbar), Faz 3 (Anket oluşturma 2–5 seçenek, listeleme, üye/misafir oylama + çift oy engeli, sahip silme), Faz 4 (Responsive UI/UX, Vanilla JS `fetch` ile sayfa yenilenmeden animasyonlu oylama, silme modalı, toast bildirimleri).
-* **Hazır Altyapı & Statik Dosyalar:**
-  * Supabase projesi: `kararsizim` (`ref: yekuegionrlzhkdlkycp`, bölge: `eu-central-1`), tüm migration'lar (`polls.0001_initial` dahil 19 migration) uygulandı.
-  * Lokal `.env` içinde `DATABASE_URL` (Supabase Transaction Pooler `6543`) bağlı ve `DEBUG=False` ile doğrulandı.
-  * `whitenoise==6.12.0` (`WhiteNoiseMiddleware`, `CompressedStaticFilesStorage`, `WHITENOISE_USE_FINDERS = True`), `STATIC_URL = "/static/"` ve özel `templates/404.html` eklendi.
+* **Tamamlanan Fazlar:** Faz 1–5'in tamamı tamamlandı ve yayına alındı.
+* **Canlı Ortam:**
+  * **Vercel Production:** `https://kararsizim-eight-flax.vercel.app` (bölge: `fra1`, otomatik deploy: `master` dalı)
+  * **Supabase Projesi:** `kararsizim` (`ref: yekuegionrlzhkdlkycp`, bölge: `eu-central-1`), tüm migration'lar uygulandı.
+  * **Örnek Veri Komutu:** `.\.venv\Scripts\python.exe manage.py seed_polls` (idempotent örnek anket yükleyici).
+* **Notlar:**
   * `settings.py` içinde `manage.py test` çalışırken otomatik izole SQLite kullanılacak şekilde ayarlandı (`16/16` test geçiyor).
-  * GitHub uzak deposu: `https://github.com/gokturkakinozsoy/Kararsizim.git` (`master` dalı güncel).
-* **Sıradaki Adım — Faz 5 (Vercel Deployment):**
-  1. `kararsizim/settings.py` içine `ALLOWED_HOSTS` (`.vercel.app`, `VERCEL_URL`), `CSRF_TRUSTED_ORIGINS` (`https://*.vercel.app`) ve `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` ekle.
-  2. `kararsizim/wsgi.py` içine `app = application` ekle ve proje köküne `vercel.json` (`regions: ["fra1"]`, `functions: { "kararsizim/wsgi.py": { "maxDuration": 30 } }`) oluştur.
-  3. Vercel'de `DATABASE_URL`, `SECRET_KEY`, `DEBUG=False` ortam değişkenlerini tanımlayıp yayına al.
-  4. *(Önerilen güvenlik adımı)*: Canlıya almadan önce Supabase `public` şemasındaki 13 tabloda RLS'yi aç (Django `postgres` rolüyle bağlandığı için etkilenmez, dış Data API erişimini kapatır).
+  * `requirements.txt` UTF-8 BOM olmadan tutulmalıdır (Vercel Python build kuralı).
+  * *(Önerilen güvenlik adımı)*: Supabase `public` şemasındaki 13 tabloda RLS açılabilir (Django `postgres` rolüyle bağlandığı için etkilenmez, dış Data API erişimini kapatır).
