@@ -17,7 +17,7 @@
         {% else %}
             <a href="{% url 'polls:login' %}?next={% url 'polls:create' %}" class="btn btn-primary">+ Anket Oluştur</a>
         {% endif %}
-        <span class="poll-count-badge">{{ poll_items|length }} anket</span>
+        <span class="poll-count-badge">{{ total_poll_count }} anket</span>
     </div>
 </section>
 
@@ -105,6 +105,30 @@
             </article>
         {% endfor %}
     </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav class="pagination" aria-label="Sayfalama">
+            {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}" class="btn btn-ghost btn-sm">
+                    &larr; Önceki
+                </a>
+            {% else %}
+                <span class="btn btn-ghost btn-sm is-disabled" aria-disabled="true">&larr; Önceki</span>
+            {% endif %}
+
+            <span class="pagination-info">
+                Sayfa {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}" class="btn btn-ghost btn-sm">
+                    Sonraki &rarr;
+                </a>
+            {% else %}
+                <span class="btn btn-ghost btn-sm is-disabled" aria-disabled="true">Sonraki &rarr;</span>
+            {% endif %}
+        </nav>
+    {% endif %}
 {% else %}
     <section class="card empty-state">
         <div class="empty-icon" aria-hidden="true">?</div>

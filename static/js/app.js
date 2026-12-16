@@ -122,23 +122,40 @@ document.addEventListener("DOMContentLoaded", () => {
                 credentials: "same-origin",
             });
 
-            const data = await response.json();
+            const contentType = response.headers.get("content-type") || "";
+            const isJson = contentType.includes("application/json");
+            const data = isJson ? await response.json() : null;
 
-            if (response.ok) {
+            if (response.ok && data) {
                 renderPollResults(pollCard, data);
                 showToast("Oyun kaydedildi!", "success");
-            } else if (response.status === 409 && data.already_voted) {
+            } else if (response.status === 409 && data && data.already_voted) {
                 renderPollResults(pollCard, data);
                 showToast("Bu ankete daha önce oy verdin.", "info");
             } else {
-                throw new Error("Oy kaydedilemedi.");
+                let errorMessage = "Bir hata oluştu, lütfen tekrar dene.";
+                if (response.status === 429) {
+                    errorMessage =
+                        (data && data.error) ||
+                        "Çok fazla istek gönderdiniz. Lütfen biraz bekleyip tekrar dene.";
+                } else if (response.status === 404) {
+                    errorMessage = "Bu anket artık mevcut değil. Sayfayı yenileyebilirsin.";
+                } else if (response.status === 403) {
+                    errorMessage =
+                        "Oturum doğrulaması yenilenmeli. Lütfen sayfayı yenileyip tekrar dene.";
+                }
+                throw new Error(errorMessage);
             }
         } catch (err) {
             buttons.forEach((btn) => {
                 btn.disabled = false;
                 btn.classList.remove("is-loading");
             });
-            showToast("Bir hata oluştu, lütfen tekrar dene.", "error");
+            const message =
+                err instanceof Error && err.message && !(err instanceof TypeError)
+                    ? err.message
+                    : "Bir hata oluştu, lütfen tekrar dene.";
+            showToast(message, "error");
         } finally {
             delete pollCard.dataset.voting;
         }
@@ -193,13 +210,47 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (confirmDeleteBtn) {
         confirmDeleteBtn.addEventListener("click", () => {
-            if (pendingDeleteForm) {
-                pendingDeleteForm.dataset.confirmed = "true";
-                pendingDeleteForm.submit();
-            }
+            if (!pendingDeleteForm || confirmDeleteBtn.disabled) return;
+            confirmDeleteBtn.disabled = true;
+            pendingDeleteForm.dataset.confirmed = "true";
+            pendingDeleteForm.submit();
             closeDeleteModal();
         });
     }
+
+    // Prevent accidental double-submits on auth & poll creation forms
+    document.querySelectorAll("form.auth-form").forEach((form) => {
+        form.addEventListener("submit", (event) => {
+            if (form.dataset.submitting === "true") {
+                event.preventDefault();
+                return;
+            }
+            form.dataset.submitting = "true";
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.dataset.originalText = submitBtn.textContent;
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Gönderiliyor...";
+            }
+        });
+    });
+
+    // Re-enable forms if user navigates back via browser bfcache
+    window.addEventListener("pageshow", () => {
+        document.querySelectorAll("form.auth-form").forEach((form) => {
+            delete form.dataset.submitting;
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                if (submitBtn.dataset.originalText) {
+                    submitBtn.textContent = submitBtn.dataset.originalText;
+                }
+            }
+        });
+        if (confirmDeleteBtn) {
+            confirmDeleteBtn.disabled = false;
+        }
+    });
 
     if (cancelDeleteBtn) {
         cancelDeleteBtn.addEventListener("click", closeDeleteModal);

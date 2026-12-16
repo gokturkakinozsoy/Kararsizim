@@ -2,32 +2,37 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import F
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import LoginForm, PollCreateForm, RegisterForm
 from .models import Choice, Poll, VoteRecord
+from .ratelimit import get_client_ip, is_rate_limited, rate_limit
+
+POLLS_PER_PAGE = 20
 
 
-def _get_voted_map(request) -> dict[int, int | None]:
+def _get_voted_map(request, poll_ids: list[int] | None = None) -> dict[int, int | None]:
     """Return {poll_id: choice_id} for polls the current user or guest session voted on."""
-    if request.user.is_authenticated:
-        records = VoteRecord.objects.filter(user=request.user).values_list(
-            "poll_id", "choice_id"
-        )
-        return dict(records)
-
-    session_key = request.session.session_key
-    if not session_key:
+    if poll_ids is not None and not poll_ids:
         return {}
 
-    records = VoteRecord.objects.filter(session_key=session_key).values_list(
-        "poll_id", "choice_id"
-    )
-    return dict(records)
+    if request.user.is_authenticated:
+        qs = VoteRecord.objects.filter(user=request.user)
+    else:
+        session_key = request.session.session_key
+        if not session_key:
+            return {}
+        qs = VoteRecord.objects.filter(session_key=session_key)
+
+    if poll_ids is not None:
+        qs = qs.filter(poll_id__in=poll_ids)
+
+    return dict(qs.values_list("poll_id", "choice_id"))
 
 
 def _serialize_poll_results(poll: Poll, voted_choice_id: int | None) -> dict:
@@ -63,11 +68,15 @@ def _wants_json(request) -> bool:
 
 
 def index_view(request):
-    polls = Poll.objects.select_related("author").prefetch_related("choices").all()
-    voted_map = _get_voted_map(request)
+    polls_qs = Poll.objects.select_related("author").prefetch_related("choices").all()
+    paginator = Paginator(polls_qs, POLLS_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    page_polls = list(page_obj.object_list)
+    voted_map = _get_voted_map(request, poll_ids=[poll.id for poll in page_polls])
 
     poll_items = []
-    for poll in polls:
+    for poll in page_polls:
         has_voted = poll.id in voted_map
         voted_choice_id = voted_map.get(poll.id)
         results = _serialize_poll_results(poll, voted_choice_id)
@@ -85,9 +94,48 @@ def index_view(request):
             }
         )
 
-    return render(request, "polls/index.html", {"poll_items": poll_items})
+    return render(
+        request,
+        "polls/index.html",
+        {
+            "poll_items": poll_items,
+            "page_obj": page_obj,
+            "total_poll_count": paginator.count,
+        },
+    )
 
 
+def _claim_guest_votes(old_session_key: str | None, user) -> None:
+    """Attach any guest VoteRecords from the pre-login session to the authenticated user."""
+    if not old_session_key:
+        return
+
+    guest_records = list(
+        VoteRecord.objects.filter(session_key=old_session_key, user__isnull=True)
+    )
+    if not guest_records:
+        return
+
+    existing_poll_ids = set(
+        VoteRecord.objects.filter(
+            user=user, poll_id__in=[record.poll_id for record in guest_records]
+        ).values_list("poll_id", flat=True)
+    )
+
+    for record in guest_records:
+        if record.poll_id in existing_poll_ids:
+            continue
+        try:
+            with transaction.atomic():
+                VoteRecord.objects.filter(pk=record.pk, user__isnull=True).update(
+                    user=user,
+                    session_key=None,
+                )
+        except IntegrityError:
+            continue
+
+
+@rate_limit(scope="register", limit=5, window_seconds=600, methods=("POST",))
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("polls:index")
@@ -95,13 +143,23 @@ def register_view(request):
     if request.method == "POST":
         form = RegisterForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user, backend="polls.backends.UsernameOrEmailBackend")
-            messages.success(
-                request,
-                f"Hoş geldin, {user.username}! Hesabın başarıyla oluşturuldu.",
-            )
-            return redirect("polls:index")
+            old_session_key = request.session.session_key
+            try:
+                with transaction.atomic():
+                    user = form.save()
+            except IntegrityError:
+                form.add_error(
+                    None,
+                    "Bu kullanıcı adı veya e-posta adresi zaten kayıtlı. Lütfen farklı bir bilgi dene.",
+                )
+            else:
+                login(request, user, backend="polls.backends.UsernameOrEmailBackend")
+                _claim_guest_votes(old_session_key, user)
+                messages.success(
+                    request,
+                    f"Hoş geldin, {user.username}! Hesabın başarıyla oluşturuldu.",
+                )
+                return redirect("polls:index")
     else:
         form = RegisterForm()
 
@@ -113,8 +171,23 @@ class CustomLoginView(LoginView):
     authentication_form = LoginForm
     redirect_authenticated_user = True
 
+    def post(self, request, *args, **kwargs):
+        if is_rate_limited(
+            scope="login",
+            identifier=f"ip:{get_client_ip(request)}",
+            limit=10,
+            window_seconds=300,
+        ):
+            return HttpResponse(
+                "Çok fazla giriş denemesi yaptınız. Lütfen birkaç dakika sonra tekrar deneyin.",
+                status=429,
+            )
+        return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
+        old_session_key = self.request.session.session_key
         response = super().form_valid(form)
+        _claim_guest_votes(old_session_key, self.request.user)
         messages.success(
             self.request,
             f"Tekrar hoş geldin, {self.request.user.username}!",
@@ -130,6 +203,7 @@ class CustomLogoutView(LogoutView):
 
 
 @login_required
+@rate_limit(scope="create_poll", limit=10, window_seconds=600, methods=("POST",), by_user=True)
 def create_poll_view(request):
     if request.method == "POST":
         raw_choices = request.POST.getlist("choices")
@@ -161,6 +235,7 @@ def create_poll_view(request):
 
 
 @require_POST
+@rate_limit(scope="vote", limit=30, window_seconds=60, methods=("POST",))
 def vote_view(request, choice_id):
     choice = get_object_or_404(Choice.objects.select_related("poll"), pk=choice_id)
     poll = choice.poll

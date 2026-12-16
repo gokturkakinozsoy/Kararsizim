@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -15,34 +16,69 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables from .env if present
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY",
-    "django-insecure-kararsizim-local-dev-change-in-production",
-)
+RUNNING_TESTS = "test" in sys.argv
+DEBUG = os.environ.get("DEBUG", "False").lower() in ("true", "1", "yes")
 
-DEBUG = os.environ.get("DEBUG", "True").lower() in ("true", "1", "yes")
+_DEV_FALLBACK_SECRET_KEY = "django-insecure-kararsizim-local-dev-change-in-production"
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    if DEBUG or RUNNING_TESTS:
+        SECRET_KEY = _DEV_FALLBACK_SECRET_KEY
+    else:
+        raise ImproperlyConfigured(
+            "SECRET_KEY ortam değişkeni production ortamında (DEBUG=False) zorunludur."
+        )
+elif not DEBUG and not RUNNING_TESTS and SECRET_KEY == _DEV_FALLBACK_SECRET_KEY:
+    raise ImproperlyConfigured(
+        "Production ortamında varsayılan geliştirme SECRET_KEY değeri kullanılamaz."
+    )
 
 ALLOWED_HOSTS = [
     host.strip()
-    for host in os.environ.get(
-        "ALLOWED_HOSTS", "localhost,127.0.0.1,.vercel.app"
-    ).split(",")
+    for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
     if host.strip()
 ]
 
-VERCEL_URL = os.environ.get("VERCEL_URL", "").strip()
-if VERCEL_URL and VERCEL_URL not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(VERCEL_URL)
+for _vercel_host_env in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    _vercel_host = os.environ.get(_vercel_host_env, "").strip()
+    if _vercel_host and _vercel_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_vercel_host)
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get(
-        "CSRF_TRUSTED_ORIGINS", "https://*.vercel.app"
-    ).split(",")
+    for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
     if origin.strip()
 ]
 
+for _vercel_host_env in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    _vercel_host = os.environ.get(_vercel_host_env, "").strip()
+    if _vercel_host:
+        _origin = f"https://{_vercel_host}"
+        if _origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(_origin)
+
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Cookie & HTTP security hardening
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+if not DEBUG and not RUNNING_TESTS:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "True").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+RATELIMIT_ENABLED = os.environ.get(
+    "RATELIMIT_ENABLED", "False" if RUNNING_TESTS else "True"
+).lower() in ("true", "1", "yes")
 
 # Application definition
 
@@ -90,7 +126,6 @@ WSGI_APPLICATION = "kararsizim.wsgi.application"
 # Uses in-memory SQLite during automated tests; otherwise uses Supabase PostgreSQL
 # via DATABASE_URL if set, falling back to local SQLite.
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-RUNNING_TESTS = "test" in sys.argv
 
 if DATABASE_URL and not RUNNING_TESTS:
     DATABASES = {

@@ -20,6 +20,12 @@ class UsernameOrEmailBackend(ModelBackend):
             .order_by("id")
             .first()
         )
-        if user and user.check_password(password) and self.user_can_authenticate(user):
+        if user is None:
+            # Run the default password hasher once to reduce timing differences
+            # between existing and non-existing users.
+            User().set_password(password)
+            return None
+
+        if user.check_password(password) and self.user_can_authenticate(user):
             return user
         return None

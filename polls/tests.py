@@ -1,6 +1,9 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Choice, Poll, VoteRecord
@@ -292,3 +295,158 @@ class PollWorkflowTests(TestCase):
         owner_resp = self.client.post(delete_url, follow=True)
         self.assertEqual(owner_resp.status_code, 200)
         self.assertFalse(Poll.objects.filter(pk=poll.id).exists())
+
+
+class SecurityHardeningTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.password = "GucluParola123!"
+        self.owner = User.objects.create_user(
+            username="yazar",
+            email="yazar@example.com",
+            password=self.password,
+        )
+        self.poll = Poll.objects.create(
+            author=self.owner,
+            question="Çay mı kahve mi?",
+        )
+        self.c1 = Choice.objects.create(poll=self.poll, text="Çay")
+        self.c2 = Choice.objects.create(poll=self.poll, text="Kahve")
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_database_enforces_case_insensitive_unique_email(self):
+        with self.assertRaises(IntegrityError):
+            User.objects.create_user(
+                username="baska_kullanici",
+                email="YAZAR@EXAMPLE.COM",
+                password=self.password,
+            )
+
+    def test_register_handles_integrity_error_gracefully(self):
+        with patch("polls.forms.RegisterForm.save", side_effect=IntegrityError("duplicate")):
+            response = self.client.post(
+                reverse("polls:register"),
+                {
+                    "username": "yeni_uye",
+                    "email": "yeni@example.com",
+                    "password1": "GucluParola123!",
+                    "password2": "GucluParola123!",
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.")
+
+    def test_guest_vote_is_claimed_on_login_preventing_double_vote(self):
+        # Vote as guest first
+        guest_resp = self.client.post(
+            reverse("polls:vote", args=[self.c1.id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(guest_resp.status_code, 200)
+
+        # Log in with an existing account
+        login_resp = self.client.post(
+            reverse("polls:login"),
+            {"username": "yazar", "password": self.password},
+        )
+        self.assertEqual(login_resp.status_code, 302)
+
+        # Attempting to vote again on the same poll must return 409
+        second_vote = self.client.post(
+            reverse("polls:vote", args=[self.c2.id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(second_vote.status_code, 409)
+        self.assertTrue(second_vote.json()["already_voted"])
+        self.c1.refresh_from_db()
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c1.votes, 1)
+        self.assertEqual(self.c2.votes, 0)
+
+    def test_guest_vote_is_claimed_on_register_preventing_double_vote(self):
+        guest_resp = self.client.post(
+            reverse("polls:vote", args=[self.c1.id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(guest_resp.status_code, 200)
+
+        reg_resp = self.client.post(
+            reverse("polls:register"),
+            {
+                "username": "misafir_uye",
+                "email": "misafir@example.com",
+                "password1": "GucluParola123!",
+                "password2": "GucluParola123!",
+            },
+        )
+        self.assertEqual(reg_resp.status_code, 302)
+
+        second_vote = self.client.post(
+            reverse("polls:vote", args=[self.c2.id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(second_vote.status_code, 409)
+        self.assertTrue(second_vote.json()["already_voted"])
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c2.votes, 0)
+
+    @override_settings(RATELIMIT_ENABLED=True)
+    def test_login_rate_limit_returns_429(self):
+        url = reverse("polls:login")
+        for _ in range(10):
+            resp = self.client.post(
+                url,
+                {"username": "yazar", "password": "wrong-password"},
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked = self.client.post(
+            url,
+            {"username": "yazar", "password": "wrong-password"},
+        )
+        self.assertEqual(blocked.status_code, 429)
+
+    @override_settings(RATELIMIT_ENABLED=True)
+    def test_vote_rate_limit_returns_429_json(self):
+        url = reverse("polls:vote", args=[self.c1.id])
+        for _ in range(30):
+            resp = self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+            self.assertIn(resp.status_code, (200, 409))
+
+        blocked = self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn("error", blocked.json())
+
+    def test_index_paginates_polls_and_shows_total_count(self):
+        # 1 poll already created in setUp; create 24 more => 25 total (20 + 5)
+        for idx in range(24):
+            poll = Poll.objects.create(author=self.owner, question=f"Soru #{idx + 1}?")
+            Choice.objects.create(poll=poll, text="A")
+            Choice.objects.create(poll=poll, text="B")
+
+        page1 = self.client.get(reverse("polls:index"))
+        self.assertEqual(page1.status_code, 200)
+        self.assertEqual(len(page1.context["poll_items"]), 20)
+        self.assertEqual(page1.context["total_poll_count"], 25)
+        self.assertContains(page1, "25 anket")
+        self.assertContains(page1, "Sayfa 1 / 2")
+
+        page2 = self.client.get(f"{reverse('polls:index')}?page=2")
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.context["poll_items"]), 5)
+        self.assertContains(page2, "Sayfa 2 / 2")
+
+    def test_login_unknown_user_runs_dummy_password_hasher(self):
+        from .backends import UsernameOrEmailBackend
+
+        backend = UsernameOrEmailBackend()
+        with patch.object(User, "set_password", autospec=True) as mock_set_password:
+            result = backend.authenticate(
+                None,
+                username="olmayan@example.com",
+                password="SomePassword123!",
+            )
+        self.assertIsNone(result)
+        mock_set_password.assert_called_once()
